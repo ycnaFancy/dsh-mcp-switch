@@ -1,0 +1,7 @@
+# dsh-mcp-switch is a switchboard, not a server of its own: it finds the mcp-client entries
+# other layers mounted and disposes them at runtime. It must not insert @deepseek-ai/dsh-mcp-client
+# here — there would be nothing to switch.
+- insert:
+    - id: dsh-mcp-switch
+      name: dsh-mcp-switch
+      config: {}
