@@ -853,6 +853,16 @@ export function apply(ctx, config) {
     return () => { for (const timer of timers) clearTimeout(timer) }
   }, 'dsh-mcp-switch: restore persisted switches')
 
+  // Profile reconfiguration re-creates MCP entries from YAML defaults. recompose() emits this
+  // after the loader settles, so enforce persisted choices again: entries switched off at runtime
+  // may just have been remounted, while this plugin's boot effect and one-shot timers will not
+  // run a second time.
+  ctx.on('app-boot/config-reload', () => reconcile(ctx).catch((error) => {
+    try {
+      ctx.logger?.warn?.(`${PLUGIN_ID}: reconcile after config reload failed: ${error && error.message ? error.message : error}`)
+    } catch { /* ignore */ }
+  }))
+
   const auth = createHttpAuth(ctx)
 
   ctx.inject(['webServer'], (webCtx) => {
