@@ -45,6 +45,7 @@ POST /mcp-switch/api/toggle    → { server|id|all, enabled } — enabled 必须
 - **等握手，不等固定秒数。** `measureWhenSettled` 预算 12 s（有历史度量）或 8 s（从未测过）。冷启动的
   `rea.mjs` 实测 3.8 s 才列完 207 个工具，旧的 3 s 预算让每次 ON 都记成 0/0。
 - **幽灵挂载自愈。** fiber 在、工具却一个都没有时，自动 `remount`（摘干净 → 等 fiber 落地 → 挂回）再测一次。
+- **配置热重载不丢开关。** profile 重新配置会按 YAML 默认值重建 MCP 条目；插件监听 `app-boot/config-reload`，事件触发后重新 `reconcile()`，把持久化的 OFF 立刻重新施加，不依赖只在启动时跑一次的那组定时器。
 - **损坏的状态文件绝不当成「没记录」。** 解析失败先试 `state.json.bak`，仍失败则带 `warning` 上报，且
   `reconcile()` 直接跳过——否则空记录会把用户关掉的 server 全部挂回来。
 

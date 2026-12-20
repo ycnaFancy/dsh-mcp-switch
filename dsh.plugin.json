@@ -1,6 +1,6 @@
 {
   "id": "dsh-mcp-switch",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Runtime switchboard for every MCP server mounted in DeepSeek Harness: dispose a loader entry and its mcp tools leave the context without restarting DSH.",
   "engines": {
     "dsh": ">=0.2.1-rc.2"
