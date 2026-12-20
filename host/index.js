@@ -186,13 +186,46 @@ function serverNameOf(entry) {
 
 function transportOf(entry) {
   const config = entry.options && entry.options.config ? entry.options.config : {}
+  // dsh-mcp-client >= 0.3 requires an explicit transport. Prefer it over guessing from
+  // optional command/url fields, which older profiles may still carry alongside it.
+  if (config.transport === 'stdio') return 'stdio'
+  if (config.transport === 'streamable-http') return 'http'
   if (typeof config.command === 'string' && config.command) return 'stdio'
   if (typeof config.url === 'string' && config.url) return 'http'
-  return config.transport === 'stdio' ? 'stdio' : config.transport === 'streamable-http' ? 'http' : 'unknown'
+  return 'unknown'
 }
 
 function isRunning(entry) {
   return Boolean(entry.fiber && entry.fiber.uid != null)
+}
+
+/**
+ * Project a live ToolDefinition to the fields the model actually receives.
+ * dsh-tools >= 0.3 exposes full definitions through getAll() and no longer has schemas().
+ * Old kernels returned already-projected schemas from schemas(); projecting those again is a no-op.
+ */
+function projectForModel(definition) {
+  const { name, description, parameters, deferLoading } = definition
+  return {
+    name,
+    description,
+    parameters,
+    ...(deferLoading === true ? { deferLoading } : {}),
+  }
+}
+
+function liveToolSchemas(ctx) {
+  const tools = ctx && ctx.tools
+  if (!tools) return []
+  if (typeof tools.getAll === 'function') {
+    const definitions = tools.getAll()
+    return Array.isArray(definitions) ? definitions.map(projectForModel) : []
+  }
+  if (typeof tools.schemas === 'function') {
+    const schemas = tools.schemas()
+    return Array.isArray(schemas) ? schemas : []
+  }
+  return []
 }
 
 /** Tool count and schema cost of one server, measured from the live tool registry. */
@@ -202,7 +235,7 @@ function measure(ctx, serverName) {
   let schemaBytes = 0
   let schemas = []
   try {
-    schemas = ctx.tools.schemas()
+    schemas = liveToolSchemas(ctx)
   } catch {
     schemas = []
   }
@@ -664,7 +697,9 @@ function createHttpAuth(ctx) {
     connection: () => {
       try {
         const connection = ctx.get('connection')
-        return connection && typeof connection.requestRejection === 'function' ? connection : undefined
+        return connection && (typeof connection.admit === 'function' || typeof connection.requestRejection === 'function')
+          ? connection
+          : undefined
       } catch {
         return undefined
       }
@@ -746,8 +781,27 @@ async function rejectRequest(req, auth, options = {}) {
   if (isBrowserRequest(req)) {
     const connection = auth.connection()
     if (!connection) return 401
-    const rejection = connection.requestRejection({ headers: req.headers })
-    if (rejection === 401 || rejection === 403) return rejection
+    const request = { headers: req.headers, method: req.method, url: req.url, socket: req.socket }
+    try {
+      if (typeof connection.admit === 'function') {
+        // dsh-client-connection >= 0.3: the host owns trust + authentication and returns
+        // { peer } on success or { rejection: 401 | 403 | 503 }. Anything malformed fails closed.
+        const admission = await connection.admit(request)
+        const admitted = Boolean(admission && typeof admission === 'object' && admission.peer)
+        if (!admitted) {
+          const rejection = admission && admission.rejection
+          return rejection === 403 || rejection === 503 ? rejection : 401
+        }
+        // Admitted browser connection; the per-process Bearer check below still applies
+        // to state/toggle. The token bootstrap route opts out of that second check.
+      } else {
+        // Pre-0.3 connection service. Keep the old fallback for profiles on older kernels.
+        const rejection = await connection.requestRejection({ headers: req.headers })
+        if (rejection === 401 || rejection === 403) return rejection
+      }
+    } catch {
+      return 401
+    }
   }
   if (requireToken && !constantEquals(bearerOf(req), auth.token)) return 401
   return undefined
@@ -759,7 +813,7 @@ function guarded(handler, auth, options = {}) {
     if (rejection !== undefined) {
       sendJson(res, rejection, {
         ok: false,
-        error: rejection === 401 ? 'unauthorized' : 'forbidden',
+        error: rejection === 401 ? 'unauthorized' : rejection === 503 ? 'service_unavailable' : 'forbidden',
         hint: rejection === 401 ? `management routes require Authorization: Bearer <token> from ${TOKEN_ROUTE}` : undefined,
       })
       return
@@ -870,6 +924,7 @@ export function apply(ctx, config) {
       () => webCtx.webServer.register({
         kind: 'exact',
         path: TOKEN_ROUTE,
+        auth: 'anonymous',
         handler: guarded(async (req, res) => {
           if (req.method !== 'GET' && req.method !== 'HEAD') {
             sendJson(res, 405, { ok: false, error: 'GET only' })
@@ -885,6 +940,7 @@ export function apply(ctx, config) {
       () => webCtx.webServer.register({
         kind: 'exact',
         path: STATE_ROUTE,
+        auth: 'anonymous',
         handler: guarded(async (req, res) => {
           if (req.method !== 'GET' && req.method !== 'HEAD') {
             sendJson(res, 405, { ok: false, error: 'GET only' })
@@ -900,6 +956,7 @@ export function apply(ctx, config) {
       () => webCtx.webServer.register({
         kind: 'exact',
         path: TOGGLE_ROUTE,
+        auth: 'anonymous',
         handler: guarded(async (req, res) => {
           if (req.method !== 'POST') {
             sendJson(res, 405, { ok: false, error: 'POST only' })
@@ -920,4 +977,4 @@ export function apply(ctx, config) {
   }
 }
 
-export { parseEnabled, resolveEntries, parseToggleBody, readJsonBody, badRequest, isPlainObject, serverNameOf }
+export { parseEnabled, resolveEntries, parseToggleBody, readJsonBody, badRequest, isPlainObject, serverNameOf, transportOf }

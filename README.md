@@ -52,6 +52,30 @@ POST /mcp-switch/api/toggle    → { server|id|all, enabled } — enabled 必须
 状态码：空选择器 400、id/server 指向不同条目 400、`all` 与单一目标同时给 400、未知 server 404、
 非 JSON body 415、非法 JSON 400、超 16 KB 413、写盘失败 500。
 
+## 当前内核兼容（0.2.0）
+
+针对 `@deepseek-ai/dsh` **0.3.0-rc.4** 实测修复，`engines.dsh` 为 `>=0.3.0-rc.4`：
+
+- **工具计量用 `tools.getAll()`。** 0.3 内核移除了旧的 `tools.schemas()`；`getAll()` 返回完整
+  `ToolDefinition`。插件只投影模型实际收到的 `name / description / parameters / deferLoading`
+  四个字段计算 `schemaBytes`，不把 `execute / output.schema / render` 算进去。开关列表、保存的
+  节省量、ON 后的重测都来自真实定义，不再静默退化成 `0`。
+- **浏览器连接准入用 `connection.admit(request)`。** 0.3 的 `dsh-client-connection` 移除了
+  `requestRejection`。插件传入 `headers / method / url / socket`；`{ peer }` 放行，`401 / 403 / 503`
+  原样拒绝，异常或畸形返回值按 `401` 失败关闭。代码保留旧 `requestRejection` 的只读回退。
+- **三条路由显式 `auth: 'anonymous'`。** 0.3 的 Web 路由默认要求框架认证，且 Bearer 在进入插件前
+  拿不到浏览器 cookie 语义；路由显式 opt-out 后仍由插件四层闸门保护：loopback `Host`、同源
+  `Origin`、浏览器请求走 `connection.admit()`、`state/toggle` 强制 Bearer。`token` 路由只免 Bearer，
+  不免 Host / Origin / 浏览器连接准入；无浏览器头的本机 CLI 可用它取本次进程 token。
+- **传输类型读 `config.transport`。** 0.3 的 `mcp-client` 要求显式 `stdio` 或 `streamable-http`；
+  插件优先按该字段映射为 `stdio / http`，旧 `command / url` 仅作回退。
+
+`node --test` 覆盖旧回归与当前内核契约；`test/current-kernel-runtime.test.mjs` 会直接加载本机
+安装的 `@deepseek-ai/dsh-tools`，用真实 `ToolsService.register()` + `projectToolSchema()` 验证
+三个工具定义，并核对安装内核版本满足两份清单的 `engines.dsh`。可用
+`DSH_KERNEL_NODE_MODULES` 指定另一套 `@deepseek-ai` 安装目录（其兄弟目录应有 `cordis` 和
+`semver`）；目录不存在时该环境检查自动跳过。
+
 ## 状态目录
 
 `~/.dsh/plugins-data/dsh-mcp-switch/`：`state.json`、`state.json.bak`、`http.token`、`http.<pid>.token`。
