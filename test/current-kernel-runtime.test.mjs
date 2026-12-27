@@ -95,6 +95,7 @@ test('plugin manifests declare a semver range satisfied by the installed DSH rc'
   assert.equal(pkg.version, manifest.version)
   assert.equal(pkg.engines.dsh, manifest.engines.dsh)
   assert.ok(semver.satisfies(hostVersion, pkg.engines.dsh), `${pkg.engines.dsh} must admit ${hostVersion}`)
-  assert.ok(semver.satisfies('0.3.0', pkg.engines.dsh), 'stable 0.3.x must remain inside the supported range')
+  assert.ok(semver.satisfies('0.4.0', pkg.engines.dsh), 'stable 0.4.x must remain inside the supported range')
+  assert.ok(!semver.satisfies('0.3.0-rc.4', pkg.engines.dsh), 'the 0.3 line is no longer declared compatible')
   t.diagnostic(`dsh-mcp-switch ${pkg.version}: engines.dsh ${pkg.engines.dsh} admits @deepseek-ai/dsh ${hostVersion}`)
 })

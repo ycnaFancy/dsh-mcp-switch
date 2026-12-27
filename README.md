@@ -52,9 +52,14 @@ POST /mcp-switch/api/toggle    → { server|id|all, enabled } — enabled 必须
 状态码：空选择器 400、id/server 指向不同条目 400、`all` 与单一目标同时给 400、未知 server 404、
 非 JSON body 415、非法 JSON 400、超 16 KB 413、写盘失败 500。
 
-## 当前内核兼容（0.2.0）
+## 当前内核兼容（0.3.0）
 
-针对 `@deepseek-ai/dsh` **0.3.0-rc.4** 实测修复，`engines.dsh` 为 `>=0.3.0-rc.4`：
+针对 `@deepseek-ai/dsh` **0.4.0-rc.1**（Cordis 4.3.0）实测核对，`engines.dsh` 为 `^0.4.0-rc.1`
+（`>=0.4.0-rc.1 <0.5.0-0`）。0.4.0-rc.1 的 `dsh-tools`、`cordis-plugin-loader`（`entry.update({disabled})`、
+`entry.fiber.uid`、`entry.moduleNamespace`、`loader.entries()`）、`dsh-mcp-client`（`name = 'mcp-client'`、
+`config.serverName / transport`）、`dsh-host-webserver`（`kind:'exact'` + `auth:'anonymous'`）、
+`dsh-client-connection`（`admit()`）与 `app-boot/config-reload` 均保持本插件依赖的接口，因此宿主逻辑无改动。
+以下 0.3 线修复继续有效；旧内核请使用 0.2.0：
 
 - **工具计量用 `tools.getAll()`。** 0.3 内核移除了旧的 `tools.schemas()`；`getAll()` 返回完整
   `ToolDefinition`。插件只投影模型实际收到的 `name / description / parameters / deferLoading`
